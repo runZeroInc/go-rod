@@ -324,6 +324,15 @@ type Browser struct {
 	// environments running CrowdStrike Falcon EDR.
 	UseWinACLAPI bool
 
+	// Proxy is Chrome's --proxy-server for this launch. Empty falls back to defaults.Proxy.
+	// Chrome sends WebRTC UDP outside the proxy unless
+	// --force-webrtc-ip-handling-policy=disable_non_proxied_udp is also set.
+	Proxy string
+	// ProxyBypassList is Chrome's --proxy-bypass-list.
+	ProxyBypassList string
+	// ProxyLoopback routes loopback and link-local traffic through the proxy.
+	ProxyLoopback bool
+
 	workingDir        string
 	installedRevision int
 	latestRevision    int
@@ -505,6 +514,27 @@ func WithUID(id int) BrowserOption {
 func WithGID(id int) BrowserOption {
 	return func(b *Browser) {
 		b.GID = id
+	}
+}
+
+// WithProxy sets Chrome's --proxy-server for this launch, overriding defaults.Proxy.
+func WithProxy(v string) BrowserOption {
+	return func(b *Browser) {
+		b.Proxy = v
+	}
+}
+
+// WithProxyBypassList sets Chrome's --proxy-bypass-list.
+func WithProxyBypassList(v string) BrowserOption {
+	return func(b *Browser) {
+		b.ProxyBypassList = v
+	}
+}
+
+// WithProxyLoopback sends loopback and link-local traffic through the proxy instead of bypassing it.
+func WithProxyLoopback(v bool) BrowserOption {
+	return func(b *Browser) {
+		b.ProxyLoopback = v
 	}
 }
 

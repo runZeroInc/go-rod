@@ -62,6 +62,21 @@ type WebshotStats struct {
 	WaitExec    atomic.Uint64
 }
 
+// proxyOptions returns the launcher options for the proxy settings.
+func (w *Webshot) proxyOptions() []launcher.BrowserOption {
+	var opts []launcher.BrowserOption
+	if w.Proxy != "" {
+		opts = append(opts, launcher.WithProxy(w.Proxy))
+	}
+	if w.ProxyBypassList != "" {
+		opts = append(opts, launcher.WithProxyBypassList(w.ProxyBypassList))
+	}
+	if w.ProxyLoopback {
+		opts = append(opts, launcher.WithProxyLoopback(true))
+	}
+	return opts
+}
+
 // Webshot struct wraps a chromium instance used for screenshots
 type Webshot struct {
 	ChromiumPath         string
@@ -91,6 +106,11 @@ type Webshot struct {
 	UID                  int
 	GID                  int
 	LaunchTimeout        time.Duration
+
+	// ProxyBypassList is Chrome's --proxy-bypass-list.
+	ProxyBypassList string
+	// ProxyLoopback routes loopback and link-local traffic through Proxy.
+	ProxyLoopback bool
 
 	killMutex     sync.Mutex
 	killAttempted bool
@@ -177,6 +197,28 @@ func WithUserAgent(ua string) WebshotOption {
 func WithUseChromiumPath(chromiumPath string) WebshotOption {
 	return func(w *Webshot) {
 		w.ChromiumPath = chromiumPath
+	}
+}
+
+// WithProxy sets Chrome's --proxy-server. Chrome ignores credentials embedded in the URL; use Browser.HandleAuth.
+// Chrome sends WebRTC UDP outside the proxy unless --force-webrtc-ip-handling-policy=disable_non_proxied_udp is also set.
+func WithProxy(host string) WebshotOption {
+	return func(w *Webshot) {
+		w.Proxy = host
+	}
+}
+
+// WithProxyBypassList sets Chrome's --proxy-bypass-list.
+func WithProxyBypassList(list string) WebshotOption {
+	return func(w *Webshot) {
+		w.ProxyBypassList = list
+	}
+}
+
+// WithProxyLoopback routes loopback and link-local traffic through the proxy.
+func WithProxyLoopback(v bool) WebshotOption {
+	return func(w *Webshot) {
+		w.ProxyLoopback = v
 	}
 }
 
@@ -292,6 +334,8 @@ func (w *Webshot) Init() error {
 	if chromiumPath := os.Getenv("WEBSHOT_CHROMIUM_PATH"); chromiumPath != "" {
 		opts = append(opts, launcher.WithUseChromiumPath(chromiumPath))
 	}
+
+	opts = append(opts, w.proxyOptions()...)
 
 	launchAttempts := 0
 	sandboxDisabled := false

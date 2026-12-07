@@ -27,6 +27,9 @@ const (
 	// NoSandbox flag.
 	NoSandbox Flag = "no-sandbox"
 
+	// ProxyBypassList flag.
+	ProxyBypassList Flag = "proxy-bypass-list"
+
 	// ProxyServer flag.
 	ProxyServer Flag = "proxy-server"
 

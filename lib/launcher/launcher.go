@@ -278,8 +278,25 @@ func GetExecFlags(conf *Browser) map[flags.Flag][]string {
 	if inContainer || conf.NoSandbox || (runtime.GOOS == "linux" && os.Geteuid() == 0 && conf.UID == 0) {
 		execFlags[flags.NoSandbox] = nil
 	}
-	if defaults.Proxy != "" {
-		execFlags[flags.ProxyServer] = []string{defaults.Proxy}
+	// conf.Proxy overrides defaults.Proxy, which is set by the -rod flag and read here.
+	proxy := conf.Proxy
+	if proxy == "" {
+		proxy = defaults.Proxy
+	}
+	if proxy != "" {
+		execFlags[flags.ProxyServer] = []string{proxy}
+	}
+	// Chrome evaluates bypass rules left to right, so <-loopback> goes first.
+	bypass := conf.ProxyBypassList
+	if conf.ProxyLoopback {
+		if bypass == "" {
+			bypass = "<-loopback>"
+		} else {
+			bypass = "<-loopback>;" + bypass
+		}
+	}
+	if bypass != "" {
+		execFlags[flags.ProxyBypassList] = []string{bypass}
 	}
 
 	if conf.WindowWidth != 0 && conf.WindowHeight != 0 {

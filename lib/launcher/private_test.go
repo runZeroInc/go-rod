@@ -56,6 +56,51 @@ func TestLaunchOptions(t *testing.T) {
 	g.True(l.Has("auto-open-devtools-for-tabs"))
 }
 
+func TestProxyExecFlags(t *testing.T) {
+	g := setup(t)
+	defer defaults.ResetWith("")
+
+	get := func(conf *Browser, f flags.Flag) ([]string, bool) {
+		v, ok := GetExecFlags(conf)[f]
+		return v, ok
+	}
+
+	defaults.Proxy = "127.0.0.1:1"
+	v, _ := get(&Browser{}, flags.ProxyServer)
+	g.Eq([]string{"127.0.0.1:1"}, v)
+
+	conf := &Browser{Proxy: "127.0.0.1:2"}
+	v, _ = get(conf, flags.ProxyServer)
+	g.Eq([]string{"127.0.0.1:2"}, v)
+
+	conf.WithExecFlags = map[string]string{"proxy-server": "127.0.0.1:3"}
+	v, _ = get(conf, flags.ProxyServer)
+	g.Eq([]string{"127.0.0.1:3"}, v)
+
+	conf = &Browser{
+		Proxy:            "127.0.0.1:2",
+		ProxyBypassList:  "example.com",
+		WithoutExecFlags: []string{"proxy-server", "proxy-bypass-list"},
+	}
+	_, ok := get(conf, flags.ProxyServer)
+	g.False(ok)
+	_, ok = get(conf, flags.ProxyBypassList)
+	g.False(ok)
+
+	conf = &Browser{ProxyBypassList: "example.com;*.test", ProxyLoopback: true}
+	v, _ = get(conf, flags.ProxyBypassList)
+	g.Eq([]string{"<-loopback>;example.com;*.test"}, v)
+
+	v, _ = get(&Browser{ProxyLoopback: true}, flags.ProxyBypassList)
+	g.Eq([]string{"<-loopback>"}, v)
+
+	defaults.Proxy = ""
+	_, ok = get(&Browser{}, flags.ProxyServer)
+	g.False(ok)
+	_, ok = get(&Browser{}, flags.ProxyBypassList)
+	g.False(ok)
+}
+
 func TestTestOpen(_ *testing.T) {
 	openExec = func(_ string, _ ...string) *exec.Cmd {
 		cmd := exec.Command("not-exists")
