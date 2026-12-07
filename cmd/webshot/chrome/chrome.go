@@ -62,21 +62,33 @@ type WebshotStats struct {
 	WaitExec    atomic.Uint64
 }
 
+// proxyOptions returns the launcher options for the proxy settings.
+func (w *Webshot) proxyOptions() []launcher.BrowserOption {
+	var opts []launcher.BrowserOption
+	if w.Proxy != "" {
+		opts = append(opts, launcher.WithProxy(w.Proxy))
+	}
+	if w.ProxyBypassList != "" {
+		opts = append(opts, launcher.WithProxyBypassList(w.ProxyBypassList))
+	}
+	if w.ProxyLoopback {
+		opts = append(opts, launcher.WithProxyLoopback(true))
+	}
+	return opts
+}
+
 // Webshot struct wraps a chromium instance used for screenshots
 type Webshot struct {
-	ChromiumPath      string
-	TempDir           string
-	Timeout           time.Duration
-	Width             int
-	Height            int
-	DeviceScaleFactor float64
-	Fullpage          bool
-	MinCaptures       int
-	MaxCaptures       int
-	// Proxy is Chrome's --proxy-server. See WithProxy.
-	Proxy string
-	// ProxyBypassList is Chrome's --proxy-bypass-list. See WithProxyBypassList.
-	ProxyBypassList      string
+	ChromiumPath         string
+	TempDir              string
+	Timeout              time.Duration
+	Width                int
+	Height               int
+	DeviceScaleFactor    float64
+	Fullpage             bool
+	MinCaptures          int
+	MaxCaptures          int
+	Proxy                string
 	LaunchedChromiumPath string
 	LaunchedVersion      string
 	LaunchedError        error
@@ -94,6 +106,11 @@ type Webshot struct {
 	UID                  int
 	GID                  int
 	LaunchTimeout        time.Duration
+
+	// ProxyBypassList is Chrome's --proxy-bypass-list.
+	ProxyBypassList string
+	// ProxyLoopback routes loopback and link-local traffic through Proxy.
+	ProxyLoopback bool
 
 	killMutex     sync.Mutex
 	killAttempted bool
@@ -183,23 +200,25 @@ func WithUseChromiumPath(chromiumPath string) WebshotOption {
 	}
 }
 
-// WithProxy routes the browser's traffic through host ("127.0.0.1:8899", "http://...").
-//
-// Pair it with WithProxyBypassList("<-loopback>") when the proxy is a security boundary. Chrome
-// exempts loopback and link-local from a proxy by default, so a proxy set on its own still lets a
-// page reach 127.0.0.1 and 169.254.169.254 directly -- the two destinations such a proxy most
-// likely exists to refuse.
+// WithProxy sets Chrome's --proxy-server. Chrome ignores credentials embedded in the URL; use Browser.HandleAuth.
+// Chrome sends WebRTC UDP outside the proxy unless --force-webrtc-ip-handling-policy=disable_non_proxied_udp is also set.
 func WithProxy(host string) WebshotOption {
 	return func(w *Webshot) {
 		w.Proxy = host
 	}
 }
 
-// WithProxyBypassList sets Chrome's --proxy-bypass-list. "<-loopback>" subtracts the implicit
-// loopback and link-local exemptions; see WithProxy.
+// WithProxyBypassList sets Chrome's --proxy-bypass-list.
 func WithProxyBypassList(list string) WebshotOption {
 	return func(w *Webshot) {
 		w.ProxyBypassList = list
+	}
+}
+
+// WithProxyLoopback routes loopback and link-local traffic through the proxy.
+func WithProxyLoopback(v bool) WebshotOption {
+	return func(w *Webshot) {
+		w.ProxyLoopback = v
 	}
 }
 
@@ -316,18 +335,7 @@ func (w *Webshot) Init() error {
 		opts = append(opts, launcher.WithUseChromiumPath(chromiumPath))
 	}
 
-	// Proxy has been a field on Webshot since before this option list existed, and nothing read it:
-	// the launcher took its proxy only from the process-global defaults.Proxy, so setting
-	// Webshot.Proxy did nothing at all. Forward it, along with the bypass list, because a caller
-	// pointing the browser at hosts it does not trust needs the proxy to be a fence rather than a
-	// hint -- and Chrome exempts loopback and link-local from a proxy unless the bypass list
-	// explicitly subtracts them, which is exactly where such a caller is being attacked.
-	if w.Proxy != "" {
-		opts = append(opts, launcher.WithProxy(w.Proxy))
-	}
-	if w.ProxyBypassList != "" {
-		opts = append(opts, launcher.WithProxyBypassList(w.ProxyBypassList))
-	}
+	opts = append(opts, w.proxyOptions()...)
 
 	launchAttempts := 0
 	sandboxDisabled := false

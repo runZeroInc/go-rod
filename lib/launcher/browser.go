@@ -308,19 +308,9 @@ type Browser struct {
 	UID                 int
 	GID                 int
 	NoSandbox           bool
-	// Proxy is Chrome's --proxy-server for THIS launch. Empty falls back to defaults.Proxy, the
-	// process-global that go-rod reads from the ROD environment variable.
-	//
-	// It exists because the global cannot express a per-launch fence: it is read at launch time,
-	// so two browsers started concurrently see whichever value was set last, and a caller whose
-	// proxy IS the security boundary cannot accept that.
-	Proxy string
-	// ProxyBypassList is Chrome's --proxy-bypass-list. Empty leaves Chrome's implicit bypasses in
-	// place; "<-loopback>" removes them, which is what a filtering proxy needs.
-	ProxyBypassList string
-	HideWindow      bool
-	VerboseLogging  bool
-	LaunchTimeout   time.Duration
+	HideWindow          bool
+	VerboseLogging      bool
+	LaunchTimeout       time.Duration
 	// UseWinACLAPI controls how Windows file permissions are applied for the
 	// browser's user data, cache, and binary directories.
 	//
@@ -333,6 +323,15 @@ type Browser struct {
 	// is faster and works without icacls being on PATH, but is unsafe in
 	// environments running CrowdStrike Falcon EDR.
 	UseWinACLAPI bool
+
+	// Proxy is Chrome's --proxy-server for this launch. Empty falls back to defaults.Proxy.
+	// Chrome sends WebRTC UDP outside the proxy unless
+	// --force-webrtc-ip-handling-policy=disable_non_proxied_udp is also set.
+	Proxy string
+	// ProxyBypassList is Chrome's --proxy-bypass-list.
+	ProxyBypassList string
+	// ProxyLoopback routes loopback and link-local traffic through the proxy.
+	ProxyLoopback bool
 
 	workingDir        string
 	installedRevision int
@@ -518,20 +517,24 @@ func WithGID(id int) BrowserOption {
 	}
 }
 
-// WithProxy sets Chrome's --proxy-server for this launch, in preference to the process-global
-// defaults.Proxy. Use it whenever the proxy is a security boundary rather than a convenience:
-// the global is read at launch and so cannot be trusted to still hold your value.
+// WithProxy sets Chrome's --proxy-server for this launch, overriding defaults.Proxy.
 func WithProxy(v string) BrowserOption {
 	return func(b *Browser) {
 		b.Proxy = v
 	}
 }
 
-// WithProxyBypassList sets Chrome's --proxy-bypass-list. Pass "<-loopback>" to subtract the
-// implicit loopback and link-local exemptions so a proxy can see (and refuse) those requests.
+// WithProxyBypassList sets Chrome's --proxy-bypass-list.
 func WithProxyBypassList(v string) BrowserOption {
 	return func(b *Browser) {
 		b.ProxyBypassList = v
+	}
+}
+
+// WithProxyLoopback sends loopback and link-local traffic through the proxy instead of bypassing it.
+func WithProxyLoopback(v bool) BrowserOption {
+	return func(b *Browser) {
+		b.ProxyLoopback = v
 	}
 }
 

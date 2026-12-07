@@ -278,11 +278,7 @@ func GetExecFlags(conf *Browser) map[flags.Flag][]string {
 	if inContainer || conf.NoSandbox || (runtime.GOOS == "linux" && os.Geteuid() == 0 && conf.UID == 0) {
 		execFlags[flags.NoSandbox] = nil
 	}
-	// conf.Proxy is this launch's own setting; defaults.Proxy is the process-global one go-rod
-	// parses out of the ROD environment variable. The explicit setting wins, so a caller running
-	// two browsers behind different proxies does not have to mutate process state to do it — which
-	// it cannot do safely anyway, since the global is read here, at launch, from whichever
-	// goroutine gets there first.
+	// conf.Proxy overrides defaults.Proxy, which is set by the -rod flag and read here.
 	proxy := conf.Proxy
 	if proxy == "" {
 		proxy = defaults.Proxy
@@ -290,8 +286,17 @@ func GetExecFlags(conf *Browser) map[flags.Flag][]string {
 	if proxy != "" {
 		execFlags[flags.ProxyServer] = []string{proxy}
 	}
-	if conf.ProxyBypassList != "" {
-		execFlags[flags.ProxyBypassList] = []string{conf.ProxyBypassList}
+	// Chrome evaluates bypass rules left to right, so <-loopback> goes first.
+	bypass := conf.ProxyBypassList
+	if conf.ProxyLoopback {
+		if bypass == "" {
+			bypass = "<-loopback>"
+		} else {
+			bypass = "<-loopback>;" + bypass
+		}
+	}
+	if bypass != "" {
+		execFlags[flags.ProxyBypassList] = []string{bypass}
 	}
 
 	if conf.WindowWidth != 0 && conf.WindowHeight != 0 {

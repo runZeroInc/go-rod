@@ -56,30 +56,49 @@ func TestLaunchOptions(t *testing.T) {
 	g.True(l.Has("auto-open-devtools-for-tabs"))
 }
 
-// TestProxyOptions covers a fence rather than a convenience, so it asserts the flags reach the
-// command line rather than that the fields were assigned.
-func TestProxyOptions(t *testing.T) {
+func TestProxyExecFlags(t *testing.T) {
 	g := setup(t)
 	defer defaults.ResetWith("")
 
-	// Explicit beats the process-global. A caller whose proxy IS the security boundary cannot have
-	// it silently replaced by whatever ROD=proxy= happened to be set to.
+	get := func(conf *Browser, f flags.Flag) ([]string, bool) {
+		v, ok := GetExecFlags(conf)[f]
+		return v, ok
+	}
+
 	defaults.Proxy = "127.0.0.1:1"
-	l := NewMust(WithProxy("127.0.0.1:8899"), WithProxyBypassList("<-loopback>"))
-	g.Eq("127.0.0.1:8899", l.Get(flags.ProxyServer))
-	g.Eq("<-loopback>", l.Get(flags.ProxyBypassList))
+	v, _ := get(&Browser{}, flags.ProxyServer)
+	g.Eq([]string{"127.0.0.1:1"}, v)
 
-	// The global still applies when this launch names no proxy of its own, so existing callers
-	// that rely on ROD=proxy= are unaffected.
-	l = NewMust()
-	g.Eq("127.0.0.1:1", l.Get(flags.ProxyServer))
+	conf := &Browser{Proxy: "127.0.0.1:2"}
+	v, _ = get(conf, flags.ProxyServer)
+	g.Eq([]string{"127.0.0.1:2"}, v)
 
-	// And neither flag is set when nothing asks for one: an unconditional --proxy-bypass-list would
-	// change the behaviour of every caller that has never heard of it.
+	conf.WithExecFlags = map[string]string{"proxy-server": "127.0.0.1:3"}
+	v, _ = get(conf, flags.ProxyServer)
+	g.Eq([]string{"127.0.0.1:3"}, v)
+
+	conf = &Browser{
+		Proxy:            "127.0.0.1:2",
+		ProxyBypassList:  "example.com",
+		WithoutExecFlags: []string{"proxy-server", "proxy-bypass-list"},
+	}
+	_, ok := get(conf, flags.ProxyServer)
+	g.False(ok)
+	_, ok = get(conf, flags.ProxyBypassList)
+	g.False(ok)
+
+	conf = &Browser{ProxyBypassList: "example.com;*.test", ProxyLoopback: true}
+	v, _ = get(conf, flags.ProxyBypassList)
+	g.Eq([]string{"<-loopback>;example.com;*.test"}, v)
+
+	v, _ = get(&Browser{ProxyLoopback: true}, flags.ProxyBypassList)
+	g.Eq([]string{"<-loopback>"}, v)
+
 	defaults.Proxy = ""
-	l = NewMust()
-	g.False(l.Has(flags.ProxyServer))
-	g.False(l.Has(flags.ProxyBypassList))
+	_, ok = get(&Browser{}, flags.ProxyServer)
+	g.False(ok)
+	_, ok = get(&Browser{}, flags.ProxyBypassList)
+	g.False(ok)
 }
 
 func TestTestOpen(_ *testing.T) {

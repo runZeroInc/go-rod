@@ -8,8 +8,36 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/runZeroInc/go-rod/lib/launcher"
 	"github.com/sirupsen/logrus"
 )
+
+func TestProxyOptions(t *testing.T) {
+	apply := func(w *Webshot) launcher.Browser {
+		var b launcher.Browser
+		for _, o := range w.proxyOptions() {
+			o(&b)
+		}
+		return b
+	}
+
+	if b := apply(&Webshot{}); b.Proxy != "" || b.ProxyBypassList != "" || b.ProxyLoopback {
+		t.Fatalf("expected no proxy settings, got %+v", b)
+	}
+
+	b := apply(&Webshot{Proxy: "127.0.0.1:8899", ProxyBypassList: "example.com", ProxyLoopback: true})
+	if b.Proxy != "127.0.0.1:8899" || b.ProxyBypassList != "example.com" || !b.ProxyLoopback {
+		t.Fatalf("settings not forwarded: %+v", b)
+	}
+
+	w := &Webshot{}
+	WithProxy("p:1")(w)
+	WithProxyBypassList("x")(w)
+	WithProxyLoopback(true)(w)
+	if w.Proxy != "p:1" || w.ProxyBypassList != "x" || !w.ProxyLoopback {
+		t.Fatalf("options not applied: %+v", w)
+	}
+}
 
 func TestLimitedDiscardingBuffer(t *testing.T) {
 	buf := NewLimitedBuffer(10)
